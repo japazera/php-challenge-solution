@@ -45,11 +45,56 @@ final class AppFactory
             ]);
         });
 
-        $app->post('/api/accounts/{accountId}/segments/preview', function (Request $request, Response $response): Response {
-            return JsonResponder::json($response, [
-                'error' => 'not_implemented',
-                'message' => 'Segment preview is intentionally incomplete for this assessment.',
-            ], 501);
+        $app->post('/api/accounts/{accountId}/segments/preview', function (Request $request, Response $response, array $args) use ($repository): Response {
+            $accountId = (int) $args['accountId'];
+            $body = (array) $request->getParsedBody();
+
+            $rules = is_array($body['rules'] ?? null) ? $body['rules'] : [];
+            $limit = $body['limit'] ?? 25;
+
+            $errors = [];
+
+            $visitedPath = $rules['visited_path'] ?? null;
+            if (!is_string($visitedPath) || $visitedPath === '') {
+                $errors['rules.visited_path'] = 'Must be a non-empty string.';
+            }
+
+            $minPageViews = $rules['min_page_views'] ?? null;
+            if (!is_int($minPageViews) || $minPageViews < 1) {
+                $errors['rules.min_page_views'] = 'Must be an integer >= 1.';
+            }
+
+            $identifiedOnly = $rules['identified_only'] ?? null;
+            if (!is_bool($identifiedOnly)) {
+                $errors['rules.identified_only'] = 'Must be a boolean.';
+            }
+
+            $from = $rules['from'] ?? null;
+            $to = $rules['to'] ?? null;
+            if (!is_string($from) || !is_string($to) || $from > $to) {
+                $errors['rules.from'] = 'Must be a valid date not after "to".';
+            }
+
+            if (!is_int($limit) || $limit < 1 || $limit > 100) {
+                $errors['limit'] = 'Must be an integer between 1 and 100 (defaults to 25).';
+            }
+
+            if ($errors !== []) {
+                return JsonResponder::json($response, [
+                    'error' => 'validation_failed',
+                    'fields' => $errors,
+                ], 422);
+            }
+
+            $result = $repository->segmentPreview($accountId, [
+                'visited_path' => $visitedPath,
+                'min_page_views' => $minPageViews,
+                'identified_only' => $identifiedOnly,
+                'from' => $from,
+                'to' => $to,
+            ], $limit);
+
+            return JsonResponder::json($response, $result);
         });
 
         $app->addErrorMiddleware(true, true, true);
