@@ -71,8 +71,18 @@ final class AppFactory
 
             $from = $rules['from'] ?? null;
             $to = $rules['to'] ?? null;
-            if (!is_string($from) || !is_string($to) || $from > $to) {
-                $errors['rules.from'] = 'Must be a valid date not after "to".';
+
+            $fromValid = is_string($from) && self::isIsoDate($from);
+            $toValid = is_string($to) && self::isIsoDate($to);
+
+            if (!$fromValid) {
+                $errors['rules.from'] = 'Must be a date in YYYY-MM-DD format.';
+            }
+            if (!$toValid) {
+                $errors['rules.to'] = 'Must be a date in YYYY-MM-DD format.';
+            }
+            if ($fromValid && $toValid && $from > $to) {
+                $errors['rules.from'] = 'Must be earlier than or equal to "to".';
             }
 
             if (!is_int($limit) || $limit < 1 || $limit > 100) {
@@ -100,6 +110,21 @@ final class AppFactory
         $app->addErrorMiddleware(true, true, true);
 
         return $app;
+    }
+
+    /**
+     * Strict YYYY-MM-DD check: rejects malformed strings and impossible dates
+     * (e.g. "2026-02-30") that DateTime would otherwise silently roll over.
+     */
+    private static function isIsoDate(string $value): bool
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return false;
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $date !== false && $date->format('Y-m-d') === $value;
     }
 }
 
